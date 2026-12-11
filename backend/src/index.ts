@@ -6,6 +6,7 @@ import { PerPlexed } from './types';
 import { randomBytes } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { CheckPlexUser } from './common/plex';
+import { LoggableError, RedactPlexToken } from './common/logging';
 import fs from 'fs';
 import { Discovery } from 'udp-discovery';
 import httpProxy from 'http-proxy';
@@ -179,7 +180,7 @@ const noVerifyHttpsAgent = new https.Agent({
 })();
 
 app.use((req, res, next) => {
-    if (process.env.DISABLE_REQUEST_LOGGING != "true") console.log(`[${new Date().toISOString()}] [${req.method}] ${req.url}`);
+    if (process.env.DISABLE_REQUEST_LOGGING != "true") console.log(`[${new Date().toISOString()}] [${req.method}] ${RedactPlexToken(req.url)}`);
     res.header('Access-Control-Allow-Origin', '*');
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
     res.header('Access-Control-Allow-Headers', '*'); // Add this line
@@ -342,7 +343,7 @@ app.get('/reviews', async (req, res) => {
 
         res.send(reviews);
     } catch (error) {
-        console.error('Error fetching reviews:', error);
+        console.error('Error fetching reviews:', LoggableError(error));
         res.status(500).send({ error: 'Internal server error' });
     }
 });
@@ -390,7 +391,7 @@ app.post('/reviews', async (req, res) => {
                         'x-plex-token': plexToken as string,
                     }
                 }).catch((error: any) => {
-                    console.error("Failed to update Nevu review:", error);
+                    console.error("Failed to update Nevu review:", LoggableError(error));
                     return error.response || { data: { error: "Failed to update review" } };
                 });
 
@@ -442,7 +443,7 @@ app.post('/reviews', async (req, res) => {
             error,
         });
     } catch (error) {
-        console.error('Error creating review:', error);
+        console.error('Error creating review:', LoggableError(error));
         res.status(500).send({ error: error instanceof Error ? error.message : 'Internal server error' });
     }
 })
@@ -499,7 +500,7 @@ app.delete('/reviews', async (req, res) => {
             error,
         });
     } catch (error) {
-        console.error('Error deleting review:', error);
+        console.error('Error deleting review:', LoggableError(error));
         res.status(500).send({ error: error instanceof Error ? error.message : 'Internal server error' });
     }
 })
@@ -522,7 +523,7 @@ app.post('/proxy', (req, res) => {
     const { url, method, headers, data } = req.body;
     const ip = ((req.headers['x-forwarded-for'] || req.socket.remoteAddress || '') as string).replace("::ffff:", "");
 
-    console.log(`[${new Date().toISOString()}] [PROXY] [${method}] ${url} from ${ip}`);
+    if (process.env.DISABLE_REQUEST_LOGGING != "true") console.log(`[${new Date().toISOString()}] [PROXY] [${method}] ${typeof url === 'string' ? RedactPlexToken(url) : url} from ${ip}`);
 
     // the url must start with a / to prevent the server from making requests to external servers
     if (!url || !url.startsWith('/')) return res.status(400).send('Invalid URL');

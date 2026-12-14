@@ -5,21 +5,20 @@ on:
   release:
     types: [published]
 
-jobs:
-  push_to_registry:
-    name: Push Docker image to Docker Hub
-    runs-on: ubuntu-latest
-    permissions:
-      packages: write
-      contents: read
-      attestations: write
-      id-token: write
-    steps:
-      - name: Check out the repo
-        uses: actions/checkout@v4
+permissions:
+  contents: read
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v3
+jobs:
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_release: ${{ steps.version.outputs.is_release }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
           node-version: '26'
 
@@ -31,64 +30,90 @@ jobs:
         run: npm run build
         working-directory: frontend
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/build
+          retention-days: 1
+
       - name: Extract version from tag
-        id: extract_version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            VERSION=${{ github.event.release.tag_name }}
+          if [ "$EVENT_NAME" = "release" ]; then
             # Remove 'v' prefix if present
-            VERSION=${VERSION#v}
-            echo "version=${VERSION}" >> $GITHUB_OUTPUT
-            echo "is_release=true" >> $GITHUB_OUTPUT
+            echo "version=${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
           else
-            echo "version=latest" >> $GITHUB_OUTPUT
-            echo "is_release=false" >> $GITHUB_OUTPUT
+            echo "version=latest" >> "$GITHUB_OUTPUT"
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@f4ef78c080cd8ba55a85445d5b36e214a81df20a
+  build:
+    name: Build ${{ matrix.suffix }} image
+    needs: frontend
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+            suffix: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            suffix: arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/build
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-      
-      - name: Create builder instance
-        run: docker buildx create --name nevuBuilder --use
 
-      - name: Build and push the amd64 image
-        run: |
-          if [ "${{ steps.extract_version.outputs.is_release }}" = "true" ]; then
-            docker buildx build --platform linux/amd64 \
-              -t ipmake/nevu:latest-amd64 \
-              -t ipmake/nevu:${{ steps.extract_version.outputs.version }}-amd64 \
-              . --push
-          else
-            docker buildx build --platform linux/amd64 -t ipmake/nevu:latest-amd64 . --push
-          fi
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          tags: |
+            ipmake/nevu:latest-${{ matrix.suffix }}
+            ${{ needs.frontend.outputs.is_release == 'true' && format('ipmake/nevu:{0}-{1}', needs.frontend.outputs.version, matrix.suffix) || '' }}
+          provenance: false
+          push: true
 
-      - name: Build and push the arm64 image
-        run: |
-          if [ "${{ steps.extract_version.outputs.is_release }}" = "true" ]; then
-            docker buildx build --platform linux/arm64 \
-              -t ipmake/nevu:latest-arm64 \
-              -t ipmake/nevu:${{ steps.extract_version.outputs.version }}-arm64 \
-              . --push
-          else
-            docker buildx build --platform linux/arm64 -t ipmake/nevu:latest-arm64 . --push
-          fi
+  manifest:
+    name: Create multi-platform manifests
+    needs: [frontend, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Build and push multi-platform Docker image
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Create manifests
+        env:
+          IS_RELEASE: ${{ needs.frontend.outputs.is_release }}
+          VERSION: ${{ needs.frontend.outputs.version }}
         run: |
-          if [ "${{ steps.extract_version.outputs.is_release }}" = "true" ]; then
-            # Create versioned multi-platform image
+          if [ "$IS_RELEASE" = "true" ]; then
             docker buildx imagetools create \
-              --tag ipmake/nevu:${{ steps.extract_version.outputs.version }} \
-              ipmake/nevu:${{ steps.extract_version.outputs.version }}-amd64 \
-              ipmake/nevu:${{ steps.extract_version.outputs.version }}-arm64
-            # Create latest multi-platform image
-            docker buildx imagetools create \
-              --tag ipmake/nevu:latest \
-              ipmake/nevu:latest-amd64 \
-              ipmake/nevu:latest-arm64
-          else
-            docker buildx imagetools create --tag ipmake/nevu:latest ipmake/nevu:latest-amd64 ipmake/nevu:latest-arm64
+              --tag "ipmake/nevu:${VERSION}" \
+              "ipmake/nevu:${VERSION}-amd64" \
+              "ipmake/nevu:${VERSION}-arm64"
           fi
+          docker buildx imagetools create \
+            --tag ipmake/nevu:latest \
+            ipmake/nevu:latest-amd64 \
+            ipmake/nevu:latest-arm64

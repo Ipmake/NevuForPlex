@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim as runner
+FROM node:26-slim as runner
 
 WORKDIR /app
 

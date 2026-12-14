@@ -6,6 +6,9 @@ Fixing Plex's old and simple UI.
 
 [**Docker Hub**](https://hub.docker.com/r/ipmake/nevu)
 
+> [!IMPORTANT]
+> This app was developed by and for humans. Any AI-generated pull requests will be denied.
+
 _Click image for video_
 [![Nevu1](assets/screenshot1.png)](https://www.youtube.com/watch?v=PuTOw3Wg9oY)
 ![Nevu2](assets/screenshot2.png)

@@ -505,7 +505,7 @@ app.delete('/reviews', async (req, res) => {
     }
 })
 
-app.use('/dynproxy/*', (req, res) => {
+app.use('/dynproxy', (req, res) => {
     const url = req.originalUrl.split('/dynproxy')[1];
     if (!url) return res.status(400).send('Bad request');
 
@@ -605,7 +605,7 @@ app.get('/proxy', async (req, res) => {
     });
 });
 
-app.options('*', (req, res) => {
+app.options('/{*splat}', (req, res) => {
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
     res.header('Access-Control-Allow-Headers', '*');
     res.send();

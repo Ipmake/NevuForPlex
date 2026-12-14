@@ -1,23 +1,23 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "main": "dist/index.js",
+  "main": "dist/src/index.js",
   "dependencies": {
-    "@prisma/client": "^6.2.1",
-    "axios": "^1.6.8",
-    "express": "^4.18.2",
+    "@prisma/client": "^6.19.3",
+    "axios": "^1.22.0",
+    "express": "^5.3.0",
     "http-proxy": "^1.18.1",
-    "socket.io": "^4.8.1",
+    "socket.io": "^4.8.4",
     "udp-discovery": "^2.0.2",
-    "undici-types": "^5.26.5"
+    "undici-types": "^8.14.1"
   },
   "devDependencies": {
-    "@types/express": "^4.17.21",
-    "@types/http-proxy": "^1.17.16",
-    "@types/node": "^20.11.16",
+    "@types/express": "^5.0.6",
+    "@types/http-proxy": "^1.17.17",
+    "@types/node": "^26.6.12",
     "@types/udp-discovery": "^2.0.4",
-    "prisma": "^6.2.1",
-    "typescript": "^5.3.3"
+    "prisma": "^6.19.3",
+    "typescript": "^7.0.2"
   },
   "scripts": {
     "start": "./run.sh",

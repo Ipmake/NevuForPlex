@@ -3,6 +3,7 @@
 
 generator client {
   provider = "prisma-client-js"
+  binaryTargets = ["debian-openssl-3.0.x", "linux-arm64-openssl-3.0.x"]
   engineType = "library"
 }
 

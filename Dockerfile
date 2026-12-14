@@ -2,7 +2,7 @@ FROM node:26-slim as runner
 
 WORKDIR /app
 
-COPY backend/* /app
+COPY backend/ /app/
 
 RUN apt-get update -y && apt-get install -y openssl curl
 

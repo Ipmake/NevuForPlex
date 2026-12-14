@@ -27,5 +27,3 @@ yarn-error.log*
 
 # exclude everything in the www folder
 /backend/www/*
-
-build
